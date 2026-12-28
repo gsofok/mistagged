@@ -8,6 +8,15 @@ assert "of 2,000 labels" in app.header[0].value
 assert app.dataframe[0].value["picture"].str.startswith("data:image/png").all()
 assert len(app.metric) == 4
 
+# When the label and the suggestion are both wrong, the person picks the right label. 0 is a label too.
+table = app.dataframe[0].value
+row = table.index[(table["label"] != 0) & (table["suggested_label"] != 0)][0]
+assert row == table.index[0]
+assert set(app.selectbox[0].options) == set("0123456789") - {str(table["label"][row]), str(table["suggested_label"][row])}
+app.selectbox[0].select(0).run()
+assert not app.exception and app.session_state["Demo: handwritten digits label"] == {row: 0}
+assert app.dataframe[0].value.index[0] != row and app.selectbox[0].value is None
+
 app.segmented_control[0].set_value("Demo: breast cancer").run()
 assert "of 569 labels" in app.header[0].value
 
@@ -20,12 +29,13 @@ def click(name):
     assert not app.exception
 
 first, second, third = lines()[:3]
+suggestion = app.dataframe[0].value["suggested_label"].iloc[0]
 click("Accept")
 assert lines()[0] == second
 click("Reject")
 assert lines()[0] == third and len(lines()) == 50
 decisions = app.session_state["Demo: breast cancer label"]
-assert decisions == {first - 2: True, second - 2: False}
+assert decisions == {first - 2: suggestion, second - 2: None}
 click("Undo last decision")
 assert lines()[0] == second
 

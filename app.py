@@ -81,14 +81,13 @@ st.header(f":red[{len(flagged):,} of {len(table):,} labels] need checking")
 st.write("Most suspicious first. A high score means the label is worth checking, not that it is definitely wrong. "
          "Tick any row to look at it below.")
 
-# Row number -> True (accepted) or False (rejected). Each file and label column keeps its own decisions.
+# Row number -> the new label, or None when the current label stays. Each file and label column keeps its own decisions.
 review = f"{getattr(file, 'file_id', source)} {label}"
 decisions = st.session_state.setdefault(review, {})
-accepted = [row for row, accept in decisions.items() if accept]
+new_labels = {row: new_label for row, new_label in decisions.items() if new_label is not None}
 if decisions:
     st.progress(len(decisions) / len(flagged),
-                f"{len(decisions)} of {len(flagged):,} checked, {len(accepted)} changed")
-new_labels = flagged.loc[accepted, "suggested_label"].to_dict()
+                f"{len(decisions)} of {len(flagged):,} checked, {len(new_labels)} changed")
 all_rows = list(flagged.index)
 flagged = flagged.drop(index=list(decisions))
 
@@ -124,18 +123,26 @@ else:
     )
     selected = table_view.selection.rows
     row = flagged.index[selected[0] if selected else 0]
+    current, suggested = flagged.loc[row, label], flagged.loc[row, "suggested_label"]
     st.header("Is this label wrong?")
-    st.write(f"Line {row + 2} is labeled {tag('red', table.loc[row, label])} "
-             f"and Mistagged suggests {tag('green', flagged.loc[row, 'suggested_label'])}")
+    st.write(f"Line {row + 2} is labeled {tag('red', current)} and Mistagged suggests {tag('green', suggested)}")
     with st.container(horizontal=True):
         # Dark text, because white is hard to read on the bright green.
-        st.button(':color[Accept]{foreground="#0E1614"}', type="primary", on_click=decisions.__setitem__, args=(row, True))
-        st.button("Reject", on_click=decisions.__setitem__, args=(row, False))
+        st.button(':color[Accept]{foreground="#0E1614"}', type="primary",
+                  on_click=decisions.__setitem__, args=(row, suggested))
+        st.button("Reject", on_click=decisions.__setitem__, args=(row, None))
+        # Sometimes the label and the suggestion are both wrong.
+        others = [name for name in pd.factorize(table[label], sort=True)[1] if name not in (current, suggested)]
+        if others:
+            menu = f"{review} other label {row}"
+            st.selectbox("Choose another label", others, index=None, key=menu, placeholder="Choose another label",
+                         label_visibility="collapsed", width=240,
+                         on_change=lambda: decisions.__setitem__(row, st.session_state[menu]))
         st.button("Undo last decision", type="tertiary", disabled=not decisions, on_click=decisions.popitem)
     st.subheader("How the model decided")
     chances, pushes = st.cache_data(show_spinner=False)(explain_row)(table, label, row)
     picture = table.loc[row].filter(like="pixel") if "picture" in main_columns else None
-    st.image(draw_decision(chances, pushes, table.loc[row, label], picture), width="stretch")
+    st.image(draw_decision(chances, pushes, current, picture), width="stretch")
     if picture is not None:
         st.write("The digit is split into squares, named like a chessboard. Each string starts in a square that was "
                  "a strong clue. Empty squares count too, because missing ink is also a clue.")

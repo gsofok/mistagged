@@ -32,8 +32,8 @@ streamlit run app.py
 3. **Show the reason.** For each flagged row, a diagram shows the strongest clues
    for the suggested label and for the current one. Digits are split into a grid,
    so you can see which part of the picture each clue came from.
-4. **A person decides.** Accept or reject each suggestion, then download the
-   corrected CSV. Only the labels you accepted are changed.
+4. **A person decides.** Accept the suggestion, reject it, or choose another label,
+   then download the corrected CSV. Only the labels you changed are different.
 
 ## Does it work?
 
