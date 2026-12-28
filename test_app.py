@@ -4,6 +4,11 @@ from streamlit.testing.v1 import AppTest
 
 app = AppTest.from_file("app.py", default_timeout=60).run()
 assert not app.exception and not app.error
+assert "of 2,000 labels" in app.header[0].value
+assert app.dataframe[0].value["picture"].str.startswith("data:image/png").all()
+assert len(app.metric) == 4
+
+app.segmented_control[0].set_value("Demo: breast cancer").run()
 assert "of 569 labels" in app.header[0].value
 
 # Accept, reject and undo. Each decision removes that row from the table.
@@ -11,7 +16,7 @@ def lines():
     return list(app.dataframe[0].value["line"])
 
 def click(name):
-    next(button for button in app.button if button.label == name).click().run()
+    next(button for button in app.button if name in button.label).click().run()
     assert not app.exception
 
 first, second, third = lines()[:3]
@@ -27,12 +32,7 @@ assert lines()[0] == second
 # The demos already know which column is the label.
 assert not app.selectbox
 
-app.radio[0].set_value("Demo: handwritten digits").run()
-assert len(app.metric) == 4
-assert not app.exception and "of 2,000 labels" in app.header[0].value
-assert app.dataframe[0].value["picture"].str.startswith("data:image/png").all()
-
-app.radio[0].set_value("Upload my own CSV").run()
+app.segmented_control[0].set_value("Upload my own CSV").run()
 assert not app.exception and not app.header and not app.metric
 
 # An uploaded file can be reviewed to the end. Files the app cannot use show a message instead of crashing.

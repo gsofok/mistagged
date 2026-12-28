@@ -5,6 +5,7 @@ import pandas as pd
 from sklearn.datasets import load_breast_cancer
 
 from detect import corrected_csv, explain_row, rank_suspicious
+from drawing import draw_decision
 
 clean = load_breast_cancer(as_frame=True).frame
 found = []
@@ -41,6 +42,13 @@ for data, column in ((table, "target"), (messy, "label")):
 messy_csv = "id,note,note,label\n007,NA,\"a, b\",TRUE\n008,,,FALSE\n009,0,1.50,TRUE\n"
 fixed = corrected_csv(messy_csv + "\n", pd.read_csv(io.StringIO(messy_csv)), "label", {2: False})
 assert fixed == messy_csv.replace("1.50,TRUE", "1.50,FALSE")
+
+# In the picture of a digit, a string starts in the middle of the square its clue came from.
+names = [f"pixel{i + 1}" for i in range(784)]
+clue = pd.DataFrame(0.0, index=[3, 8], columns=names)
+clue.loc[8, names[5 * 28 + 13]] = 1  # row 6, column 14 of the picture is in square B4
+drawing = draw_decision(pd.Series({3: 0.1, 8: 0.9}), clue, 3, pd.Series(0, index=names))
+assert drawing.count('r="6"') == 1 and f'cx="{30 + 3.5 * 400 / 7:.1f}" cy="{80 + 1.5 * 400 / 7:.1f}" r="6"' in drawing
 
 # Unusable label columns get a clear error.
 for bad in (messy.assign(label="cat"), messy.assign(label=messy["id"]), messy.assign(label=None), messy[["label"]]):

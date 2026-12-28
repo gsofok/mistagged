@@ -6,13 +6,16 @@ import pandas as pd
 import streamlit as st
 
 from detect import corrected_csv, explain_row, rank_suspicious
-from drawing import draw_decision, draw_digit
+from drawing import draw_decision, draw_digit, draw_hero
 
 UPLOAD = "Upload my own CSV"
 DIGITS = "Demo: handwritten digits"
 # Streamlit refuses to color very large tables. The download always has every row.
 MAX_SHOWN = 1000
-DEMOS = {"Demo: breast cancer": "demo.csv", DIGITS: "demo_digits.csv"}
+# Rows of the digits demo that read 3 1 4 1 5 9 2. The last one is labeled 7, one of the mistakes we hid.
+HERO_ROWS = [1551, 116, 942, 862, 954, 129, 368]
+# The first demo is the one that opens.
+DEMOS = {DIGITS: "demo_digits.csv", "Demo: breast cancer": "demo.csv"}
 
 
 def tag(color, value):
@@ -21,11 +24,23 @@ def tag(color, value):
     return f":{color}-background[{plain}]"
 
 
+@st.cache_data(show_spinner=False)
+def hero():
+    return draw_hero(pd.read_csv(Path(__file__).with_name(DEMOS[DIGITS])).loc[HERO_ROWS])
+
+
+@st.cache_data(show_spinner="Drawing the digits...")
+def digit_pictures(table, rows):
+    """Draw all the pictures once, so that Accept and Reject stay fast."""
+    return pd.Series({row: draw_digit(table.loc[row]) for row in rows})
+
+
 st.set_page_config(page_title="Mistagged", page_icon=":material/sell:")
 st.title("Mistagged")
-st.markdown("##### Find the bad labels in your data before they break your model")
+st.markdown("##### Find the bad labels before they break your model")
+st.image(hero(), width="stretch")
 
-source = st.radio("Data", [*DEMOS, UPLOAD], horizontal=True)
+source = st.segmented_control("Data", [*DEMOS, UPLOAD], default=next(iter(DEMOS)), required=True)
 if source == UPLOAD:
     file = st.file_uploader("Labeled CSV file", type="csv")
 else:
@@ -74,6 +89,7 @@ if decisions:
     st.progress(len(decisions) / len(flagged),
                 f"{len(decisions)} of {len(flagged):,} checked, {len(accepted)} changed")
 new_labels = flagged.loc[accepted, "suggested_label"].to_dict()
+all_rows = list(flagged.index)
 flagged = flagged.drop(index=list(decisions))
 
 to_review = flagged.to_csv(index=False)
@@ -85,8 +101,7 @@ if flagged.empty:
 else:
     main_columns = ["line", "suspicion", label, "suggested_label"]
     if source == DIGITS and label == "label":
-        pixels = flagged.filter(like="pixel")
-        flagged.insert(1, "picture", [draw_digit(row) for _, row in pixels.iterrows()])
+        flagged.insert(1, "picture", digit_pictures(table.filter(like="pixel"), all_rows))
         main_columns.insert(1, "picture")
     table_view = st.dataframe(
         flagged[main_columns].head(MAX_SHOWN).assign(suspicion=lambda rows: 100 * rows["suspicion"]).style
@@ -102,7 +117,7 @@ else:
             "line": "Line in file",
             "picture": st.column_config.ImageColumn("Picture"),
             "suspicion": st.column_config.ProgressColumn(
-                "Suspicion", format="%.1f%%", min_value=0, max_value=100, color="gray"),
+                "Suspicion", format="%.1f%%", min_value=0, max_value=100, color="red"),
             label: st.column_config.Column("Current label", alignment="left"),
             "suggested_label": st.column_config.Column("Suggested label", alignment="left"),
         },
@@ -113,15 +128,19 @@ else:
     st.write(f"Line {row + 2} is labeled {tag('red', table.loc[row, label])} "
              f"and Mistagged suggests {tag('green', flagged.loc[row, 'suggested_label'])}")
     with st.container(horizontal=True):
-        st.button("Accept", type="primary", on_click=decisions.__setitem__, args=(row, True))
+        # Dark text, because white is hard to read on the bright green.
+        st.button(':color[Accept]{foreground="#0E1614"}', type="primary", on_click=decisions.__setitem__, args=(row, True))
         st.button("Reject", on_click=decisions.__setitem__, args=(row, False))
         st.button("Undo last decision", type="tertiary", disabled=not decisions, on_click=decisions.popitem)
     st.subheader("How the model decided")
     chances, pushes = st.cache_data(show_spinner=False)(explain_row)(table, label, row)
     picture = table.loc[row].filter(like="pixel") if "picture" in main_columns else None
     st.image(draw_decision(chances, pushes, table.loc[row, label], picture), width="stretch")
-    st.caption("Each string is a clue the model used, and thicker strings are stronger clues. "
-               "Green strings lead to the suggested label, red ones to the current label.")
+    if picture is not None:
+        st.write("The digit is split into squares, named like a chessboard. Each string starts in a square that was "
+                 "a strong clue. Empty squares count too, because missing ink is also a clue.")
+    st.caption("Thicker strings are stronger clues. Green strings lead to the suggested label, "
+               "red ones to the current label.")
 
 with st.container(horizontal=True):
     st.download_button("Download corrected CSV", corrected,

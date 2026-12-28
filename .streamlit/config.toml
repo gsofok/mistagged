@@ -1,6 +1,6 @@
 [theme]
 base = "dark"
-primaryColor = "#14806F"
+primaryColor = "#4FD1B5"
 backgroundColor = "#0E1614"
 secondaryBackgroundColor = "#1A2723"
 textColor = "#EDF4F1"
@@ -11,8 +11,10 @@ grayColor = "#8FA39B"
 grayTextColor = "#A9BBB4"
 grayBackgroundColor = "#1A2723"
 baseFontSize = 20
-headingFontSizes = ["3.25rem", "2.25rem", "1.5rem"]
-headingFontWeights = [600, 600, 600]
+# The heading font loads from Google Fonts. Without internet, the normal font is used.
+headingFont = "Bricolage Grotesque:https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400..800&display=swap"
+headingFontSizes = ["4.5rem", "2rem", "1.5rem"]
+headingFontWeights = [800, 700, 600]
 dataframeHeaderBackgroundColor = "#1A2723"
 dataframeHeaderTextColor = "#EDF4F1"
 paddingTop = "3rem"
