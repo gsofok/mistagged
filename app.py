@@ -30,7 +30,7 @@ try:
     table = pd.read_csv(file)
     label = st.selectbox("Which column is the label?", table.columns, index=len(table.columns) - 1)
     with st.spinner("Checking every row..."):
-        ranked = st.cache_data(rank_suspicious)(table, label)
+        ranked = st.cache_data(show_spinner=False)(rank_suspicious)(table, label)
 except ValueError as error:
     st.error(f"Could not check this file. {error}")
     st.stop()
@@ -51,7 +51,7 @@ st.write("Most suspicious first. A high score means the label is worth checking,
 download = flagged.to_csv(index=False)
 main_columns = ["line", "suspicion", label, "suggested_label"]
 if source == DIGITS and label == "label":
-    pixels = flagged.filter(like="pixel_")
+    pixels = flagged.filter(like="pixel")
     flagged.insert(1, "picture", [draw_digit(row) for _, row in pixels.iterrows()])
     main_columns.insert(1, "picture")
 table_view = st.dataframe(
@@ -78,8 +78,8 @@ selected = table_view.selection.rows
 row = flagged.index[selected[0] if selected else 0]
 st.header("How the model decided")
 st.write(f"This is line {row + 2}. Tick another row in the table to see that one.")
-chances, pushes = st.cache_data(explain_row)(table, label, row)
-picture = table.loc[row].filter(like="pixel_") if "picture" in main_columns else None
+chances, pushes = st.cache_data(show_spinner=False)(explain_row)(table, label, row)
+picture = table.loc[row].filter(like="pixel") if "picture" in main_columns else None
 st.image(draw_decision(chances, pushes, table.loc[row, label], picture), width="stretch")
 st.caption("Each line is a clue the model used, and thicker lines are stronger clues. "
            "Green clues point to the suggested label, red ones to the current label.")

@@ -10,7 +10,7 @@ app.selectbox[0].select("mean radius").run()
 assert not app.exception and len(app.error) == 1
 
 app.radio[0].set_value("Demo: handwritten digits").run()
-assert not app.exception and "of 1,797 labels" in app.header[0].value
+assert not app.exception and "of 2,000 labels" in app.header[0].value
 assert app.dataframe[0].value["picture"].str.startswith("data:image/png").all()
 
 app.radio[0].set_value("Upload my own CSV").run()

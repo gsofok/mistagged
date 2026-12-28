@@ -7,18 +7,15 @@ import numpy as np
 from PIL import Image
 
 RED, GREEN, GRAY, TEXT, PANEL = "#FF7D66", "#4FD1B5", "#5B7069", "#EDF4F1", "#1A2723"
+SIDE = 28  # the digit pictures are 28 by 28 pixels
 MAX_LABELS, MAX_INPUTS, MAX_LINES = 10, 8, 70
 
 
 def draw_digit(pixels):
-    """Turn 64 brightness values (0 to 16) into a sharp picture the table can show."""
-    grid = np.pad(pixels.to_numpy(float).reshape(8, 8), 1)  # an empty border, so the digit has space around it
-    small = Image.fromarray((grid * 255 / 16).astype(np.uint8))
-    smooth = np.asarray(small.resize((256, 256), Image.Resampling.BICUBIC), dtype=float) / 255
-    # Raising the contrast turns the blurry edges of the enlarged picture into clean ones.
-    sharp = np.clip((smooth - 0.42) / 0.12, 0, 1)
+    """Turn 784 brightness values (0 to 255) into a picture the table can show."""
+    small = Image.fromarray(pixels.to_numpy(np.uint8).reshape(SIDE, SIDE))
     file = io.BytesIO()
-    Image.fromarray((sharp * 255).astype(np.uint8)).save(file, "PNG")
+    small.resize((224, 224), Image.Resampling.BICUBIC).save(file, "PNG")
     return "data:image/png;base64," + base64.b64encode(file.getvalue()).decode()
 
 
@@ -34,13 +31,13 @@ def draw_decision(chances, pushes, current, pixels=None):
 
     parts = []
     if pixels is not None:
-        cell = 40
+        cell = 320 / SIDE
         starts = {}
         for i, (name, value) in enumerate(pixels.items()):
-            x, y = i % 8 * cell, 100 + i // 8 * cell
+            x, y = i % SIDE * cell, 100 + i // SIDE * cell
             starts[name] = (x + cell / 2, y + cell / 2)
-            parts.append(f'<rect x="{x + 1}" y="{y + 1}" width="{cell - 2}" height="{cell - 2}" rx="4" '
-                         f'fill="{TEXT}" fill-opacity="{0.06 + 0.94 * value / 16:.2f}"/>')
+            parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell - 1:.1f}" height="{cell - 1:.1f}" rx="2" '
+                         f'fill="{TEXT}" fill-opacity="{0.06 + 0.94 * value / 255:.2f}"/>')
     else:
         strongest = pushes.abs().max().nlargest(MAX_INPUTS).index
         pushes = pushes[strongest]

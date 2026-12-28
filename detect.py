@@ -1,28 +1,37 @@
 """Find the rows in a labeled table that are most likely to have the wrong label."""
+import numpy as np
 import pandas as pd
 from sklearn.compose import make_column_selector, make_column_transformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
+from threadpoolctl import threadpool_limits
 
 FOLDS = 5
 SPLITTER = StratifiedKFold(FOLDS, shuffle=True, random_state=0)
+# On tables this small, many threads slow each other down: 19 seconds instead of 2 on the digits demo.
+one_thread = threadpool_limits.wrap(limits=1)
 
 
 def make_model():
     # shortcut: long free text is treated as a category, add a text vectorizer if text datasets matter.
+    # The cap stops one extreme value, such as a pixel that is almost always black, from deciding alone.
+    cap = FunctionTransformer(np.clip, kw_args={"a_min": -3, "a_max": 3}, feature_names_out="one-to-one")
     prepare = make_column_transformer(
-        (make_pipeline(SimpleImputer(strategy="median"), StandardScaler()),
+        (make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), cap),
          make_column_selector(dtype_include="number")),
         # Rare values share one column, so an ID column cannot create thousands of them.
         (OneHotEncoder(min_frequency=FOLDS, handle_unknown="infrequent_if_exist"),
          make_column_selector(dtype_exclude="number")),
     )
-    return make_pipeline(prepare, LogisticRegression(max_iter=1000))
+    # A high alpha keeps the model simple. Without it, the model memorizes the wrong labels in wide tables
+    # such as pictures: on MNIST it found about 60% of the hidden mistakes instead of 77%.
+    return make_pipeline(prepare, LogisticRegression(alpha=100, max_iter=1000))
 
 
+@one_thread
 def rank_suspicious(table, label_column):
     """Return the table sorted from most to least suspicious, keeping the original row numbers."""
     labels = table[label_column]
@@ -46,6 +55,7 @@ def rank_suspicious(table, label_column):
     return result.sort_values("suspicion", ascending=False)
 
 
+@one_thread
 def explain_row(table, label_column, row):
     """Show how the model that scored this row decided.
 

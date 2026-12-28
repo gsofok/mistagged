@@ -1,7 +1,8 @@
 """Make the demo datasets with wrong labels hidden in them, plus their answer keys."""
 import random
 
-from sklearn.datasets import load_breast_cancer, load_digits
+import pandas as pd
+from sklearn.datasets import fetch_openml, load_breast_cancer
 
 
 def hide_mistakes(table, name):
@@ -24,5 +25,7 @@ def hide_mistakes(table, name):
 cancer = load_breast_cancer(as_frame=True)
 hide_mistakes(cancer.data.assign(label=cancer.target.map({0: "malignant", 1: "benign"})), "demo")
 
-digits = load_digits(as_frame=True)
-hide_mistakes(digits.data.assign(label=digits.target), "demo_digits")
+# The first run downloads MNIST (about 15 MB). 2,000 of its 70,000 pictures keep the demo fast.
+mnist = fetch_openml("mnist_784", version=1, as_frame=True)
+digits = pd.concat([mnist.data, mnist.target.astype(int).rename("label")], axis=1)
+hide_mistakes(digits.sample(2000, random_state=42).reset_index(drop=True), "demo_digits")
