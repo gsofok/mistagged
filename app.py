@@ -4,10 +4,14 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from detect import rank_suspicious
+from detect import explain_row, rank_suspicious
+from drawing import draw_decision, draw_digit
 
 UPLOAD = "Upload my own CSV"
-DEMOS = {"Demo: breast cancer": "demo.csv", "Demo: handwritten digits": "demo_digits.csv"}
+DIGITS = "Demo: handwritten digits"
+# Streamlit refuses to color very large tables. The download always has every row.
+MAX_SHOWN = 1000
+DEMOS = {"Demo: breast cancer": "demo.csv", DIGITS: "demo_digits.csv"}
 
 st.set_page_config(page_title="Mistagged")
 st.title("Mistagged")
@@ -44,22 +48,38 @@ st.divider()
 st.header(f":red[{len(flagged):,} of {len(table):,} labels] need checking")
 st.write("Most suspicious first. A high score means the label is worth checking, not that it is definitely wrong.")
 
+download = flagged.to_csv(index=False)
 main_columns = ["line", "suspicion", label, "suggested_label"]
-show_all = st.toggle("Show every column")
-st.dataframe(
-    # Only the main columns are colored: Streamlit refuses to color very large tables.
-    flagged if show_all else flagged[main_columns].style
+if source == DIGITS and label == "label":
+    pixels = flagged.filter(like="pixel_")
+    flagged.insert(1, "picture", [draw_digit(row) for _, row in pixels.iterrows()])
+    main_columns.insert(1, "picture")
+table_view = st.dataframe(
+    flagged[main_columns].head(MAX_SHOWN).style
     .set_properties(subset=[label], color="#FF7D66", font_weight="bold")
     .set_properties(subset=["suggested_label"], color="#4FD1B5", font_weight="bold"),
     hide_index=True,
-    row_height=48,
-    height=540,
+    row_height=80 if "picture" in main_columns else 48,
+    height=440,
+    on_select="rerun",
+    selection_mode="single-row",
     column_config={
         "line": "Line in file",
+        "picture": st.column_config.ImageColumn("Picture"),
         "suspicion": st.column_config.ProgressColumn(
             "Suspicion", format="percent", min_value=0, max_value=1, color="red"),
         label: "Current label",
         "suggested_label": "Suggested label",
     },
 )
-st.download_button("Download this list", flagged.to_csv(index=False), "rows_to_review.csv", "text/csv", type="primary")
+st.download_button("Download this list", download, "rows_to_review.csv", "text/csv", type="primary")
+
+selected = table_view.selection.rows
+row = flagged.index[selected[0] if selected else 0]
+st.header("How the model decided")
+st.write(f"This is line {row + 2}. Tick another row in the table to see that one.")
+chances, pushes = st.cache_data(explain_row)(table, label, row)
+picture = table.loc[row].filter(like="pixel_") if "picture" in main_columns else None
+st.image(draw_decision(chances, pushes, table.loc[row, label], picture), width="stretch")
+st.caption("Each line is a clue the model used, and thicker lines are stronger clues. "
+           "Green clues point to the suggested label, red ones to the current label.")

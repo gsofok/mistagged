@@ -8,6 +8,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 FOLDS = 5
+SPLITTER = StratifiedKFold(FOLDS, shuffle=True, random_state=0)
 
 
 def make_model():
@@ -36,11 +37,33 @@ def rank_suspicious(table, label_column):
         raise ValueError("The table needs at least one column besides the label.")
 
     codes, names = pd.factorize(labels, sort=True)
-    folds = StratifiedKFold(FOLDS, shuffle=True, random_state=0)
     # Each row is scored by a model that never saw that row.
-    chances = cross_val_predict(make_model(), features, codes, cv=folds, method="predict_proba")
+    chances = cross_val_predict(make_model(), features, codes, cv=SPLITTER, method="predict_proba")
 
     result = table.copy()
     result.insert(0, "suspicion", 1 - chances[range(len(codes)), codes])
     result.insert(1, "suggested_label", names[chances.argmax(axis=1)])
     return result.sort_values("suspicion", ascending=False)
+
+
+def explain_row(table, label_column, row):
+    """Show how the model that scored this row decided.
+
+    Returns the chance of each label, and how strongly each input pushed towards each label.
+    """
+    features = table.drop(columns=label_column)
+    codes, names = pd.factorize(table[label_column], sort=True)
+    position = table.index.get_loc(row)
+    train = next(train for train, test in SPLITTER.split(features, codes) if position in test)
+    model = make_model().fit(features.iloc[train], codes[train])
+
+    one_row = features.iloc[[position]]
+    chances = pd.Series(model.predict_proba(one_row)[0], index=names)
+    prepare, classifier = model[0], model[-1]
+    inputs = prepare.transform(one_row)
+    inputs = inputs.toarray()[0] if hasattr(inputs, "toarray") else inputs[0]
+    weights = classifier.coef_
+    if len(names) == 2:  # With two labels the model stores one set of weights; the other is its opposite.
+        weights = [-weights[0] / 2, weights[0] / 2]
+    input_names = [name.split("__", 1)[1] for name in prepare.get_feature_names_out()]
+    return chances, pd.DataFrame(weights * inputs, index=names, columns=input_names)

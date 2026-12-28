@@ -2,7 +2,7 @@
 import pandas as pd
 from sklearn.datasets import load_breast_cancer
 
-from detect import rank_suspicious
+from detect import explain_row, rank_suspicious
 
 clean = load_breast_cancer(as_frame=True).frame
 found = []
@@ -26,6 +26,14 @@ messy = pd.DataFrame({
 messy.loc[6, "label"] = "dog"
 worst = rank_suspicious(messy, "label").iloc[0]
 assert worst.name == 6 and worst["suggested_label"] == "cat"
+
+# The explanation agrees with the ranking, for two labels and for messy tables.
+for data, column in ((table, "target"), (messy, "label")):
+    ranked = rank_suspicious(data, column)
+    row = ranked.index[0]
+    chances, pushes = explain_row(data, column, row)
+    assert abs(1 - chances[data.loc[row, column]] - ranked.loc[row, "suspicion"]) < 1e-9
+    assert list(pushes.index) == list(chances.index)
 
 # Unusable label columns get a clear error.
 for bad in (messy.assign(label="cat"), messy.assign(label=messy["id"]), messy.assign(label=None), messy[["label"]]):
