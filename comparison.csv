@@ -1,0 +1,9 @@
+data,model,before,checked,unchecked
+demo_digits,Logistic regression,0.7983,0.8713,0.8391
+demo_digits,Decision tree,0.6402,0.6865,0.6740
+demo_digits,Nearest neighbor,0.8008,0.8388,0.7942
+demo_digits,Random forest,0.9018,0.9026,0.8632
+demo,Logistic regression,0.9585,0.9725,0.9430
+demo,Decision tree,0.8702,0.9228,0.9190
+demo,Nearest neighbor,0.9053,0.9509,0.9327
+demo,Random forest,0.9585,0.9553,0.9371

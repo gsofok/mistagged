@@ -6,7 +6,7 @@ from sklearn.datasets import fetch_openml, load_breast_cancer
 
 
 def hide_mistakes(table, name):
-    """Give 5% of the rows a wrong label, then save the table and the list of changed rows."""
+    """Give 5% of the rows a wrong label, then save the table and the correct labels of the changed rows."""
     names = sorted(table["label"].unique())
     # The fixed seeds make the "random" choices the same every run, so results can be compared.
     chooser = random.Random(42)
@@ -18,7 +18,8 @@ def hide_mistakes(table, name):
     assert list(table.index[table["label"] != original]) == list(flipped)
 
     table.to_csv(f"{name}.csv", index=False)
-    flipped.to_frame(name="row").to_csv(f"{name}_answers.csv", index=False)
+    answers = pd.DataFrame({"row": flipped, "correct_label": original[flipped].to_numpy()})
+    answers.to_csv(f"{name}_answers.csv", index=False)
     print(f"Saved {len(table)} rows to {name}.csv, {len(flipped)} with a wrong label.")
 
 

@@ -1,4 +1,5 @@
 """Open the app without a browser and check the demo and upload paths."""
+import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 app = AppTest.from_file("app.py", default_timeout=60).run()
@@ -10,9 +11,14 @@ app.selectbox[0].select("mean radius").run()
 assert not app.exception and len(app.error) == 1
 
 app.radio[0].set_value("Demo: handwritten digits").run()
+assert len(app.metric) == 4
 assert not app.exception and "of 2,000 labels" in app.header[0].value
 assert app.dataframe[0].value["picture"].str.startswith("data:image/png").all()
 
 app.radio[0].set_value("Upload my own CSV").run()
-assert not app.exception and not app.header
+assert not app.exception and not app.header and not app.metric
+
+# The app says that checking the suggestions beats accepting them all. Make sure the results still show that.
+results = pd.read_csv("comparison.csv")
+assert len(results) == 8 and (results["checked"] > results["unchecked"]).all()
 print("All checks passed.")

@@ -83,3 +83,16 @@ picture = table.loc[row].filter(like="pixel") if "picture" in main_columns else 
 st.image(draw_decision(chances, pushes, table.loc[row, label], picture), width="stretch")
 st.caption("Each line is a clue the model used, and thicker lines are stronger clues. "
            "Green clues point to the suggested label, red ones to the current label.")
+
+if source in DEMOS and label == "label":
+    st.header("Does fixing the labels help?")
+    st.write("We trained four common models twice: on the labels as they are, "
+             "and after a person checked every flagged row and fixed the wrong ones.")
+    results = pd.read_csv(Path(__file__).with_name("comparison.csv"))
+    results = results[results["data"] == Path(DEMOS[source]).stem]
+    for column, result in zip(st.columns(2) * 2, results.itertuples()):
+        change = round(100 * (result.checked - result.before), 1)
+        column.metric(result.model, f"{result.checked:.1%}", f"{change:+.1f} points (was {result.before:.1%})",
+                      delta_color="normal" if change else "off", border=True)
+    st.caption("Accuracy on rows the models never saw, averaged over 20 random splits. This assumes the person "
+               "always knows the right label. Accepting every suggestion without checking gave lower accuracy.")
