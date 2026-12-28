@@ -30,8 +30,17 @@ Breast Cancer Wisconsin (Diagnostic) [Dataset]. UCI Machine Learning
 Repository. https://doi.org/10.24432/C5DW2B. Licensed under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-**Changes:** we added readable labels and deliberately flipped 5% of them to
-test Mistagged. Do not use this file for medical purposes.
+`demo_digits.csv` is based on the Optical Recognition of Handwritten Digits
+dataset. Each row is a small image of a handwritten digit, stored as 64 pixel
+values:
+
+Alpaydin, E. & Kaynak, C. (1998). Optical Recognition of Handwritten Digits
+[Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C50P49.
+Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+**Changes:** we deliberately changed 5% of the labels in both files to test
+Mistagged, and wrote the cancer labels as words. Do not use these files for
+medical purposes.
 
 ## Built with
 

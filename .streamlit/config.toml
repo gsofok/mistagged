@@ -1,0 +1,15 @@
+[theme]
+base = "dark"
+primaryColor = "#14806F"
+backgroundColor = "#0E1614"
+secondaryBackgroundColor = "#1A2723"
+textColor = "#EDF4F1"
+redColor = "#F0604A"
+redTextColor = "#FF7D66"
+borderColor = "#34463F"
+baseFontSize = 20
+headingFontSizes = ["3.25rem", "2.25rem", "1.5rem"]
+headingFontWeights = [800, 700, 700]
+dataframeHeaderBackgroundColor = "#1A2723"
+dataframeHeaderTextColor = "#EDF4F1"
+paddingTop = "3rem"
