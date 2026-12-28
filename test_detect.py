@@ -38,8 +38,8 @@ for data, column in ((table, "target"), (messy, "label")):
     assert list(pushes.index) == list(chances.index)
 
 # Fixing labels changes only those labels. Codes, blanks and spellings stay as they were in the file.
-messy_csv = "id,note,label\n007,NA,TRUE\n008,,FALSE\n009,1.50,TRUE\n"
-fixed = corrected_csv(io.StringIO(messy_csv), "label", {2: False})
+messy_csv = "id,note,note,label\n007,NA,\"a, b\",TRUE\n008,,,FALSE\n009,0,1.50,TRUE\n"
+fixed = corrected_csv(messy_csv + "\n", pd.read_csv(io.StringIO(messy_csv)), "label", {2: False})
 assert fixed == messy_csv.replace("1.50,TRUE", "1.50,FALSE")
 
 # Unusable label columns get a clear error.

@@ -7,12 +7,18 @@ textColor = "#EDF4F1"
 redColor = "#F0604A"
 redTextColor = "#FF7D66"
 borderColor = "#34463F"
+grayColor = "#8FA39B"
+grayTextColor = "#A9BBB4"
+grayBackgroundColor = "#1A2723"
 baseFontSize = 20
 headingFontSizes = ["3.25rem", "2.25rem", "1.5rem"]
-headingFontWeights = [800, 700, 700]
+headingFontWeights = [600, 600, 600]
 dataframeHeaderBackgroundColor = "#1A2723"
 dataframeHeaderTextColor = "#EDF4F1"
 paddingTop = "3rem"
+
+[client]
+toolbarMode = "viewer"  # hide the Deploy button
 
 [server]
 # Only this computer can open the app. Remove this line to put the app online.

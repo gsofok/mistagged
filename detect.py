@@ -1,4 +1,7 @@
 """Find the rows in a labeled table that are most likely to have the wrong label."""
+import csv
+import io
+
 import numpy as np
 import pandas as pd
 from sklearn.compose import make_column_selector, make_column_transformer
@@ -79,16 +82,16 @@ def explain_row(table, label_column, row):
     return chances, pd.DataFrame(weights * inputs, index=names, columns=input_names)
 
 
-def corrected_csv(file, label_column, new_labels):
+def corrected_csv(text, table, label_column, new_labels):
     """Return the CSV text with new_labels (row number -> label) put in and every other value untouched."""
-    if hasattr(file, "seek"):
-        file.seek(0)  # an uploaded file was already read once
-    # Reading everything as plain text keeps values such as 007 or NA exactly as they were.
-    original = pd.read_csv(file, dtype=str, keep_default_na=False)
-    if hasattr(file, "seek"):
-        file.seek(0)
-    parsed = pd.read_csv(file)[label_column]
-    spelling = dict(zip(parsed, original[label_column]))
+    # Plain text cells keep values such as 007 or NA exactly as they were. Pandas skips blank lines, so skip them too.
+    header, *rows = [cells for cells in csv.reader(io.StringIO(text, newline=""))
+                     if len(cells) > 1 or "".join(cells).strip()]
+    assert len(rows) == len(table), "the text and the table must have the same rows"
+    position = table.columns.get_loc(label_column)
+    spelling = {label: cells[position] for label, cells in zip(table[label_column], rows)}
     for row, new_label in new_labels.items():
-        original.loc[row, label_column] = spelling[new_label]
-    return original.to_csv(index=False)
+        rows[row][position] = spelling[new_label]
+    result = io.StringIO()
+    csv.writer(result, lineterminator="\n").writerows([header, *rows])
+    return result.getvalue()

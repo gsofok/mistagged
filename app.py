@@ -1,4 +1,5 @@
 """Mistagged: upload a labeled CSV and see which rows probably have the wrong label."""
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -13,9 +14,16 @@ DIGITS = "Demo: handwritten digits"
 MAX_SHOWN = 1000
 DEMOS = {"Demo: breast cancer": "demo.csv", DIGITS: "demo_digits.csv"}
 
-st.set_page_config(page_title="Mistagged")
+
+def tag(color, value):
+    """Show a label as colored text, with symbols such as * or $ shown as they are."""
+    plain = re.sub(r"([!-/:-@\[-`{-~])", r"\\\1", str(value))
+    return f":{color}-background[{plain}]"
+
+
+st.set_page_config(page_title="Mistagged", page_icon=":material/sell:")
 st.title("Mistagged")
-st.markdown("#### Find the bad labels in your dataset before they break your model.")
+st.markdown("##### Find the bad labels in your data before they break your model")
 
 source = st.radio("Data", [*DEMOS, UPLOAD], horizontal=True)
 if source == UPLOAD:
@@ -28,9 +36,19 @@ if file is None:
 
 try:
     table = pd.read_csv(file)
-    label = st.selectbox("Which column is the label?", table.columns, index=len(table.columns) - 1)
+    if len(table.columns) == 1:
+        raise ValueError("It has only one column. Save it with commas between the columns, not semicolons or tabs.")
+    if taken := sorted({"line", "suspicion", "suggested_label"} & set(table.columns)):
+        raise ValueError(f"Mistagged adds its own columns with these names, so rename yours first: {', '.join(taken)}.")
+    label = "label"
+    if source == UPLOAD:
+        label = st.selectbox("Which column is the label?", table.columns, index=len(table.columns) - 1)
+        st.caption("The label is the answer someone gave each row, such as cat or dog. It is often the last column.")
     with st.spinner("Checking every row..."):
         ranked = st.cache_data(show_spinner=False)(rank_suspicious)(table, label)
+except UnicodeDecodeError:
+    st.error("Could not read the letters in this file. In Excel, save it as \"CSV UTF-8\" and try again.")
+    st.stop()
 except ValueError as error:
     st.error(f"Could not check this file. {error}")
     st.stop()
@@ -44,9 +62,9 @@ if flagged.empty:
     st.success(f"No suspicious labels found in {len(table):,} rows.")
     st.stop()
 
-st.divider()
 st.header(f":red[{len(flagged):,} of {len(table):,} labels] need checking")
-st.write("Most suspicious first. A high score means the label is worth checking, not that it is definitely wrong.")
+st.write("Most suspicious first. A high score means the label is worth checking, not that it is definitely wrong. "
+         "Tick any row to look at it below.")
 
 # Row number -> True (accepted) or False (rejected). Each file and label column keeps its own decisions.
 review = f"{getattr(file, 'file_id', source)} {label}"
@@ -59,8 +77,11 @@ new_labels = flagged.loc[accepted, "suggested_label"].to_dict()
 flagged = flagged.drop(index=list(decisions))
 
 to_review = flagged.to_csv(index=False)
+content = file.getvalue() if source == UPLOAD else file.read_bytes()
+corrected = corrected_csv(content.decode("utf-8-sig"), table, label, new_labels) if new_labels else ""
 if flagged.empty:
     st.success("You checked every flagged label.")
+    st.button("Undo last decision", type="tertiary", on_click=decisions.popitem)
 else:
     main_columns = ["line", "suspicion", label, "suggested_label"]
     if source == DIGITS and label == "label":
@@ -68,7 +89,7 @@ else:
         flagged.insert(1, "picture", [draw_digit(row) for _, row in pixels.iterrows()])
         main_columns.insert(1, "picture")
     table_view = st.dataframe(
-        flagged[main_columns].head(MAX_SHOWN).style
+        flagged[main_columns].head(MAX_SHOWN).assign(suspicion=lambda rows: 100 * rows["suspicion"]).style
         .set_properties(subset=[label], color="#FF7D66", font_weight="bold")
         .set_properties(subset=["suggested_label"], color="#4FD1B5", font_weight="bold"),
         hide_index=True,
@@ -81,32 +102,32 @@ else:
             "line": "Line in file",
             "picture": st.column_config.ImageColumn("Picture"),
             "suspicion": st.column_config.ProgressColumn(
-                "Suspicion", format="percent", min_value=0, max_value=1, color="red"),
-            label: "Current label",
-            "suggested_label": "Suggested label",
+                "Suspicion", format="%.1f%%", min_value=0, max_value=100, color="gray"),
+            label: st.column_config.Column("Current label", alignment="left"),
+            "suggested_label": st.column_config.Column("Suggested label", alignment="left"),
         },
     )
     selected = table_view.selection.rows
     row = flagged.index[selected[0] if selected else 0]
     st.header("Is this label wrong?")
-    st.write(f"Line {row + 2} is labeled `{table.loc[row, label]}`. Mistagged suggests "
-             f"`{flagged.loc[row, 'suggested_label']}`. You can also tick another row in the table.")
+    st.write(f"Line {row + 2} is labeled {tag('red', table.loc[row, label])} "
+             f"and Mistagged suggests {tag('green', flagged.loc[row, 'suggested_label'])}")
     with st.container(horizontal=True):
         st.button("Accept", type="primary", on_click=decisions.__setitem__, args=(row, True))
         st.button("Reject", on_click=decisions.__setitem__, args=(row, False))
+        st.button("Undo last decision", type="tertiary", disabled=not decisions, on_click=decisions.popitem)
     st.subheader("How the model decided")
     chances, pushes = st.cache_data(show_spinner=False)(explain_row)(table, label, row)
     picture = table.loc[row].filter(like="pixel") if "picture" in main_columns else None
     st.image(draw_decision(chances, pushes, table.loc[row, label], picture), width="stretch")
-    st.caption("Each line is a clue the model used, and thicker lines are stronger clues. "
-               "Green clues point to the suggested label, red ones to the current label.")
+    st.caption("Each string is a clue the model used, and thicker strings are stronger clues. "
+               "Green strings lead to the suggested label, red ones to the current label.")
 
 with st.container(horizontal=True):
-    st.button("Undo last decision", disabled=not decisions, on_click=decisions.popitem)
-    st.download_button("Download corrected CSV", lambda: corrected_csv(file, label, new_labels),
-                       f"{Path(file.name).stem}_corrected.csv", "text/csv", disabled=not new_labels)
+    st.download_button("Download corrected CSV", corrected,
+                       f"{Path(file.name).stem}_corrected.csv", "text/csv", on_click="ignore", disabled=not new_labels)
     st.download_button("Download rows left to check", to_review, "rows_to_review.csv", "text/csv",
-                       disabled=flagged.empty)
+                       on_click="ignore", disabled=flagged.empty)
 
 if source in DEMOS and label == "label":
     st.header("Does fixing the labels help?")
@@ -117,6 +138,6 @@ if source in DEMOS and label == "label":
     for column, result in zip(st.columns(2) * 2, results.itertuples()):
         change = round(100 * (result.checked - result.before), 1)
         column.metric(result.model, f"{result.checked:.1%}", f"{change:+.1f} points (was {result.before:.1%})",
-                      delta_color="normal" if change else "off", border=True)
+                      delta_color="normal" if abs(change) >= 0.5 else "off", border=True)
     st.caption("Accuracy on rows the models never saw, averaged over 20 random splits. This assumes the person "
                "always knows the right label. Accepting every suggestion without checking gave lower accuracy.")
