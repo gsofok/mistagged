@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from detect import explain_row, rank_suspicious
+from detect import corrected_csv, explain_row, rank_suspicious
 from drawing import draw_decision, draw_digit
 
 UPLOAD = "Upload my own CSV"
@@ -48,41 +48,65 @@ st.divider()
 st.header(f":red[{len(flagged):,} of {len(table):,} labels] need checking")
 st.write("Most suspicious first. A high score means the label is worth checking, not that it is definitely wrong.")
 
-download = flagged.to_csv(index=False)
-main_columns = ["line", "suspicion", label, "suggested_label"]
-if source == DIGITS and label == "label":
-    pixels = flagged.filter(like="pixel")
-    flagged.insert(1, "picture", [draw_digit(row) for _, row in pixels.iterrows()])
-    main_columns.insert(1, "picture")
-table_view = st.dataframe(
-    flagged[main_columns].head(MAX_SHOWN).style
-    .set_properties(subset=[label], color="#FF7D66", font_weight="bold")
-    .set_properties(subset=["suggested_label"], color="#4FD1B5", font_weight="bold"),
-    hide_index=True,
-    row_height=80 if "picture" in main_columns else 48,
-    height=440,
-    on_select="rerun",
-    selection_mode="single-row",
-    column_config={
-        "line": "Line in file",
-        "picture": st.column_config.ImageColumn("Picture"),
-        "suspicion": st.column_config.ProgressColumn(
-            "Suspicion", format="percent", min_value=0, max_value=1, color="red"),
-        label: "Current label",
-        "suggested_label": "Suggested label",
-    },
-)
-st.download_button("Download this list", download, "rows_to_review.csv", "text/csv", type="primary")
+# Row number -> True (accepted) or False (rejected). Each file and label column keeps its own decisions.
+review = f"{getattr(file, 'file_id', source)} {label}"
+decisions = st.session_state.setdefault(review, {})
+accepted = [row for row, accept in decisions.items() if accept]
+if decisions:
+    st.progress(len(decisions) / len(flagged),
+                f"{len(decisions)} of {len(flagged):,} checked, {len(accepted)} changed")
+new_labels = flagged.loc[accepted, "suggested_label"].to_dict()
+flagged = flagged.drop(index=list(decisions))
 
-selected = table_view.selection.rows
-row = flagged.index[selected[0] if selected else 0]
-st.header("How the model decided")
-st.write(f"This is line {row + 2}. Tick another row in the table to see that one.")
-chances, pushes = st.cache_data(show_spinner=False)(explain_row)(table, label, row)
-picture = table.loc[row].filter(like="pixel") if "picture" in main_columns else None
-st.image(draw_decision(chances, pushes, table.loc[row, label], picture), width="stretch")
-st.caption("Each line is a clue the model used, and thicker lines are stronger clues. "
-           "Green clues point to the suggested label, red ones to the current label.")
+to_review = flagged.to_csv(index=False)
+if flagged.empty:
+    st.success("You checked every flagged label.")
+else:
+    main_columns = ["line", "suspicion", label, "suggested_label"]
+    if source == DIGITS and label == "label":
+        pixels = flagged.filter(like="pixel")
+        flagged.insert(1, "picture", [draw_digit(row) for _, row in pixels.iterrows()])
+        main_columns.insert(1, "picture")
+    table_view = st.dataframe(
+        flagged[main_columns].head(MAX_SHOWN).style
+        .set_properties(subset=[label], color="#FF7D66", font_weight="bold")
+        .set_properties(subset=["suggested_label"], color="#4FD1B5", font_weight="bold"),
+        hide_index=True,
+        row_height=80 if "picture" in main_columns else 48,
+        height=440,
+        on_select="rerun",
+        key=f"{review} {len(decisions)}",  # a new key clears the tick, so the next row comes up
+        selection_mode="single-row",
+        column_config={
+            "line": "Line in file",
+            "picture": st.column_config.ImageColumn("Picture"),
+            "suspicion": st.column_config.ProgressColumn(
+                "Suspicion", format="percent", min_value=0, max_value=1, color="red"),
+            label: "Current label",
+            "suggested_label": "Suggested label",
+        },
+    )
+    selected = table_view.selection.rows
+    row = flagged.index[selected[0] if selected else 0]
+    st.header("Is this label wrong?")
+    st.write(f"Line {row + 2} is labeled `{table.loc[row, label]}`. Mistagged suggests "
+             f"`{flagged.loc[row, 'suggested_label']}`. You can also tick another row in the table.")
+    with st.container(horizontal=True):
+        st.button("Accept", type="primary", on_click=decisions.__setitem__, args=(row, True))
+        st.button("Reject", on_click=decisions.__setitem__, args=(row, False))
+    st.subheader("How the model decided")
+    chances, pushes = st.cache_data(show_spinner=False)(explain_row)(table, label, row)
+    picture = table.loc[row].filter(like="pixel") if "picture" in main_columns else None
+    st.image(draw_decision(chances, pushes, table.loc[row, label], picture), width="stretch")
+    st.caption("Each line is a clue the model used, and thicker lines are stronger clues. "
+               "Green clues point to the suggested label, red ones to the current label.")
+
+with st.container(horizontal=True):
+    st.button("Undo last decision", disabled=not decisions, on_click=decisions.popitem)
+    st.download_button("Download corrected CSV", lambda: corrected_csv(file, label, new_labels),
+                       f"{Path(file.name).stem}_corrected.csv", "text/csv", disabled=not new_labels)
+    st.download_button("Download rows left to check", to_review, "rows_to_review.csv", "text/csv",
+                       disabled=flagged.empty)
 
 if source in DEMOS and label == "label":
     st.header("Does fixing the labels help?")

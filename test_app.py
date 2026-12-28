@@ -6,6 +6,24 @@ app = AppTest.from_file("app.py", default_timeout=60).run()
 assert not app.exception and not app.error
 assert "of 569 labels" in app.header[0].value
 
+# Accept, reject and undo. Each decision removes that row from the table.
+def lines():
+    return list(app.dataframe[0].value["line"])
+
+def click(name):
+    next(button for button in app.button if button.label == name).click().run()
+    assert not app.exception
+
+first, second, third = lines()[:3]
+click("Accept")
+assert lines()[0] == second
+click("Reject")
+assert lines()[0] == third and len(lines()) == 50
+decisions = app.session_state["Demo: breast cancer label"]
+assert decisions == {first - 2: True, second - 2: False}
+click("Undo last decision")
+assert lines()[0] == second
+
 # A column that cannot be a label shows a message instead of crashing.
 app.selectbox[0].select("mean radius").run()
 assert not app.exception and len(app.error) == 1

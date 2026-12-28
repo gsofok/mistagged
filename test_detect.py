@@ -1,8 +1,10 @@
 """Hide wrong labels in 10 different ways and count how many the detector finds."""
+import io
+
 import pandas as pd
 from sklearn.datasets import load_breast_cancer
 
-from detect import explain_row, rank_suspicious
+from detect import corrected_csv, explain_row, rank_suspicious
 
 clean = load_breast_cancer(as_frame=True).frame
 found = []
@@ -34,6 +36,11 @@ for data, column in ((table, "target"), (messy, "label")):
     chances, pushes = explain_row(data, column, row)
     assert abs(1 - chances[data.loc[row, column]] - ranked.loc[row, "suspicion"]) < 1e-9
     assert list(pushes.index) == list(chances.index)
+
+# Fixing labels changes only those labels. Codes, blanks and spellings stay as they were in the file.
+messy_csv = "id,note,label\n007,NA,TRUE\n008,,FALSE\n009,1.50,TRUE\n"
+fixed = corrected_csv(io.StringIO(messy_csv), "label", {2: False})
+assert fixed == messy_csv.replace("1.50,TRUE", "1.50,FALSE")
 
 # Unusable label columns get a clear error.
 for bad in (messy.assign(label="cat"), messy.assign(label=messy["id"]), messy.assign(label=None), messy[["label"]]):

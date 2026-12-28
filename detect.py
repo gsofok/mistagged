@@ -77,3 +77,18 @@ def explain_row(table, label_column, row):
         weights = [-weights[0] / 2, weights[0] / 2]
     input_names = [name.split("__", 1)[1] for name in prepare.get_feature_names_out()]
     return chances, pd.DataFrame(weights * inputs, index=names, columns=input_names)
+
+
+def corrected_csv(file, label_column, new_labels):
+    """Return the CSV text with new_labels (row number -> label) put in and every other value untouched."""
+    if hasattr(file, "seek"):
+        file.seek(0)  # an uploaded file was already read once
+    # Reading everything as plain text keeps values such as 007 or NA exactly as they were.
+    original = pd.read_csv(file, dtype=str, keep_default_na=False)
+    if hasattr(file, "seek"):
+        file.seek(0)
+    parsed = pd.read_csv(file)[label_column]
+    spelling = dict(zip(parsed, original[label_column]))
+    for row, new_label in new_labels.items():
+        original.loc[row, label_column] = spelling[new_label]
+    return original.to_csv(index=False)

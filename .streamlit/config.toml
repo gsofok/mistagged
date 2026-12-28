@@ -13,3 +13,7 @@ headingFontWeights = [800, 700, 700]
 dataframeHeaderBackgroundColor = "#1A2723"
 dataframeHeaderTextColor = "#EDF4F1"
 paddingTop = "3rem"
+
+[server]
+# Only this computer can open the app. Remove this line to put the app online.
+address = "localhost"
