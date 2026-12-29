@@ -1,3 +1,5 @@
+![Mistagged: seven handwritten digits with label tags. The last one is a 2, but its tag says 7.](banner.png)
+
 # Mistagged
 
 Find the bad labels in your dataset before they break your model.
