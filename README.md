@@ -2,6 +2,8 @@
 
 # Mistagged
 
+**[Watch the video (2:39)](https://youtu.be/YEQxrHEsMHA)**
+
 Find the bad labels in your dataset before they break your model.
 
 Machine learning models learn from labeled examples. When some labels are wrong,
